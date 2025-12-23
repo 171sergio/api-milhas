@@ -1,0 +1,22 @@
+# Oculta arquivos e pastas sensíveis e desnecessários
+.env
+__pycache__/
+*.pyc
+sql/
+txt/
+*.sqlite3
+*.db
+*.log
+*.pkl
+*.bak
+.idea/
+.vscode/
+.DS_Store
+# Oculta arquivos temporários do sistema
+Thumbs.db
+# Oculta arquivos de testes e caches
+*.pytest_cache/
+.cache/
+# Oculta arquivos de ambiente virtual
+venv/
+.env*/

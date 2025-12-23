@@ -1,0 +1,485 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "flight_alerts_log",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "hash_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "fare_type",
+              "fieldValue": "={{ $json.fare_type }}"
+            },
+            {
+              "fieldId": "price_brl",
+              "fieldValue": "={{ $json.fare_type === 'cash' ? $json.price_brl : $json.effective_award_brl }}"
+            },
+            {
+              "fieldId": "last_alert_at",
+              "fieldValue": "={{ $json.deve_alertar ? new Date().toISOString() : $json.old_last_alert_at }}"
+            },
+            {
+              "fieldId": "details",
+              "fieldValue": "={{ JSON.stringify($json) }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        1120
+      ],
+      "id": "d1fb56a3-a5af-4117-ae02-65089d90c739",
+      "name": "Atualiza Registro1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "messages-api",
+        "instanceName": "Sergio",
+        "remoteJid": "={{ $json.phone }}",
+        "messageText": "={{ $('JS').first().json.fare_type === 'award' ? '🔔 *EXECUTIVA com pontos* (nonstop internacional)\\n\\n📍 *Rota:* ' + $('JS').first().json.origins[0] + ' → ' + $('JS').first().json.destinations[0] + '\\n📅 *Ida:* ' + $('JS').first().json.travel_dates.out + ' | *Volta:* ' + $('JS').first().json.travel_dates.back + '\\n🏢 *Programa:* ' + $('JS').first().json.program + ' (' + $('JS').first().json.airline + ')\\n✈️ *Milhas:* ' + $('JS').first().json.miles_required + ' + R$ ' + $('JS').first().json.taxes_brl + ' taxas\\n💰 *Custo efetivo:* R$ ' + $('JS').first().json.effective_award_brl + '\\n✅ *Status:* ' + $('JS').first().json.status : '🔥 *EXECUTIVA em reais* (nonstop internacional)\\n\\n📍 *Rota:* ' + $('JS').first().json.origins[0] + ' → ' + $('JS').first().json.destinations[0] + '\\n📅 *Ida:* ' + $('JS').first().json.travel_dates.out + ' | *Volta:* ' + $('JS').first().json.travel_dates.back + '\\n🏢 *Cia:* ' + $('JS').first().json.airline + '\\n💵 *Preço final:* R$ ' + $('JS').first().json.price_brl + '\\n🧳 *Info:* ' + $('JS').first().json.notes + '\\n✅ *Status:* ' + $('JS').first().json.status }}",
+        "options_message": {}
+      },
+      "type": "n8n-nodes-evolution-api.evolutionApi",
+      "typeVersion": 1,
+      "position": [
+        400,
+        1216
+      ],
+      "id": "3dbe7510-b727-46ff-9e25-f84878fdd209",
+      "name": "Enviar texto",
+      "credentials": {
+        "evolutionApi": {
+          "id": "icZks5hZGLxWGYlQ",
+          "name": "Evolution account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "recipients"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        192,
+        1216
+      ],
+      "id": "8997d5ce-91b1-4341-9d0d-27eee04d6ab0",
+      "name": "Get Recipients",
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "flight_alerts_log",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "hash_id",
+              "fieldValue": "={{ $('JS').first().json.id }}"
+            },
+            {
+              "fieldId": "fare_type",
+              "fieldValue": "={{ $('JS').first().json.fare_type }}"
+            },
+            {
+              "fieldId": "price_brl",
+              "fieldValue": "={{ $('JS').first().json.fare_type === 'cash' ? $('JS').first().json.price_brl : $('JS').first().json.effective_award_brl }}"
+            },
+            {
+              "fieldId": "last_alert_at",
+              "fieldValue": "={{ new Date().toISOString() }}"
+            },
+            {
+              "fieldId": "details",
+              "fieldValue": "={{ JSON.stringify($('JS').first().json) }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        1312
+      ],
+      "id": "18a21ed2-c862-4032-b4c5-f7de185a62bf",
+      "name": "Cria Registro",
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifica cooldown de 6 horas\nconst voo = $('JS').first().json;\nconst registro = $input.first().json;\n\nconst lastAlert = registro.last_alert_at ? new Date(registro.last_alert_at) : new Date(0);\nconst agora = new Date();\nconst horasPassadas = (agora - lastAlert) / (1000 * 60 * 60);\n\n// Em modo manual ou teste, podemos querer forçar o envio\n// Infelizmente n8n code node nem sempre tem acesso fácil ao modo de execução sem passar por variaveis\n// Mas vamos manter a lógica original: só alerta se passar 6h\n\nconst deve_alertar = horasPassadas >= 6;\n\nreturn [{\n  json: {\n    ...voo,\n    deve_alertar: deve_alertar,\n    old_last_alert_at: registro.last_alert_at,\n    horas_desde_ultimo_alerta: horasPassadas\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        1136
+      ],
+      "id": "43ef8c37-5fc3-4269-bb85-1d555d270254",
+      "name": "Verifica Cooldown",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "128f1ec9-3f7b-4d44-8c83-afc317df4987",
+              "leftValue": "={{ $json.hash_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -432,
+        1216
+      ],
+      "id": "d07f5df1-0ca2-4a4c-b950-16fdf9777397",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "flight_alerts_log",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "hash_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        1216
+      ],
+      "id": "5257698f-090c-4577-8ffe-dca3b9034f4f",
+      "name": "Get many rows",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Variáveis Globais\nconst CPM = {\n  'Smiles': 18.0,\n  'Latam': 17.0,\n  'TudoAzul': 15.0\n};\n\nconst results = [];\n\nconst apiResponse = $input.first().json;\nconst flights = apiResponse.data || [];\n\nfor (const flight of flights) {\n  \n  const intlSegment = flight.segments.find(seg => seg.intl === true);\n  \n  if (!intlSegment || intlSegment.stops > 0) {\n    continue; \n  }\n\n  if (flight.fare_type === 'award') {\n    const cpm_programa = CPM[flight.program] || 20.0;\n    flight.effective_award_brl = (flight.miles_required / 1000 * cpm_programa) + flight.taxes_brl;\n    \n    const isEUA = ['MCO', 'MIA', 'JFK'].includes(flight.destinations[0]);\n    const tetoMilhas = isEUA ? 90000 : 70000;\n    \n    if (flight.miles_required <= tetoMilhas) {\n      flight.status = \"EXCELENTE\";\n      results.push({json: flight});\n    }\n  } \n  else if (flight.fare_type === 'cash') {\n    const isEUA = ['MCO', 'MIA', 'JFK'].includes(flight.destinations[0]);\n    const tetoCash = isEUA ? 7500 : 9500;\n    \n    if (flight.price_brl <= tetoCash) {\n      flight.status = \"EXCELENTE\";\n      results.push({json: flight});\n    }\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        1216
+      ],
+      "id": "9e4cee89-0b0c-4469-8f50-6ae50376a968",
+      "name": "JS"
+    },
+    {
+      "parameters": {
+        "url": "https://acd7453d101b.ngrok-free.app/search-flights",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1056,
+        1216
+      ],
+      "id": "b2b827a8-2198-4e13-87db-ee1629c84b3d",
+      "name": "API"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dab5c130-b83e-40dd-9a2f-26f8f9a46c5f",
+              "name": "THRESH_US_RT",
+              "value": "7500",
+              "type": "string"
+            },
+            {
+              "id": "353da8b0-f4b3-4669-a1e1-bc4b0bea59b4",
+              "name": "CPM_SMILES",
+              "value": "18",
+              "type": "string"
+            },
+            {
+              "id": "e5743a50-972e-4527-8bea-8e4722709ea5",
+              "name": "CPM_LATAM",
+              "value": "17",
+              "type": "string"
+            },
+            {
+              "id": "ba105531-99b6-4733-a7ac-bf8cdfe9a012",
+              "name": "CPM_AZUL",
+              "value": "15",
+              "type": "string"
+            },
+            {
+              "id": "d2abd5c4-438b-4550-aa7e-8d5f5d4ee50e",
+              "name": "AWARD_US_OW_MAX",
+              "value": "90000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1264,
+        1216
+      ],
+      "id": "8cff2c96-6d40-4022-8aa1-3ac97908e9cd",
+      "name": "Variáveis de Ambiente"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/30 9-23 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 9-23 * * 6,0"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1440,
+        1216
+      ],
+      "id": "b5a646a0-89af-4a4b-9135-39f84e59ac3c",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-deve-alertar",
+              "leftValue": "={{ $json.deve_alertar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        88,
+        1216
+      ],
+      "id": "check-deve-alertar-node",
+      "name": "Check Deve Alertar"
+    }
+  ],
+  "connections": {
+    "Atualiza Registro1": {
+      "main": [
+        [
+          {
+            "node": "Check Deve Alertar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Deve Alertar": {
+      "main": [
+        [
+          {
+            "node": "Get Recipients",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Get Recipients": {
+      "main": [
+        [
+          {
+            "node": "Enviar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cria Registro": {
+      "main": [
+        [
+          {
+            "node": "Get Recipients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifica Cooldown": {
+      "main": [
+        [
+          {
+            "node": "Atualiza Registro1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Verifica Cooldown",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cria Registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many rows": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "JS": {
+      "main": [
+        [
+          {
+            "node": "Get many rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API": {
+      "main": [
+        [
+          {
+            "node": "JS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Variáveis de Ambiente": {
+      "main": [
+        [
+          {
+            "node": "API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Variáveis de Ambiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bf44da0bdd276efec3d53e2b8f7cb33b60487945a612b6495fbda7a1e202b2f7"
+  }
+}

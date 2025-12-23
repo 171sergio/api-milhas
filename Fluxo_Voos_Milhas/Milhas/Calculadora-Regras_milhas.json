@@ -1,0 +1,439 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// Percorre todos os itens que chegaram\nreturn $input.all().map(item => {\n  \n  const titleRaw = item.json.title || \"\";\n  const title = titleRaw.toUpperCase();\n  const url = item.json.url || \"\";\n  const fonte = item.json.fonte || \"Desconhecida\";\n\n  // --- CONFIGURAÇÃO DE FILTRO RADICAL ---\n  // Se quiser EXCLUIR cartões, retire as duas barras (//) do inicio da linha abaixo:\n  // const blocklist = ['CARTÃO', 'CARTAO', 'ANUIDADE', 'CREDITO', 'CRÉDITO'];\n  const blocklist = []; // Lista vazia = Aceita tudo\n\n  // Se tiver palavra proibida, marcamos para ignorar depois\n  if (blocklist.some(word => title.includes(word))) {\n      return { json: { ignore: true } };\n  }\n  // --------------------------------------\n\n  let program = 'OUTROS';\n  let basePrice = 70.00;     \n  const liveloReference = 33.50; \n  let effectiveCpm = 70.00;  \n  let bonus = 0;\n  let type = 'OUTROS';\n\n  // 1. Identificar Programa\n  if (title.includes('AZUL') || title.includes('TUDOAZUL')) program = 'AZUL';\n  else if (title.includes('LATAM') || title.includes('LATAM PASS')) program = 'LATAM';\n  else if (title.includes('SMILES') || title.includes('GOL')) program = 'SMILES'; \n  else if (title.includes('LIVELO')) program = 'LIVELO';\n  else if (title.includes('ESFERA')) program = 'ESFERA';\n  else if (title.includes('TAP')) program = 'TAP';\n\n  // 2. Detecção (Regex)\n  const percentMatch = title.match(/(\\d+)%\\s*(?:DE\\s*)?(?:BÔNUS|BONUS)/);\n  const discountMatch = title.match(/(\\d+)%\\s*(?:DE\\s*)?(?:DESCONTO|OFF)/);\n  const fixedBonusMatch = title.match(/([\\d\\.]+)\\s*(?:MIL|K|PONTOS|MILHAS)/);\n\n  if (percentMatch) {\n    bonus = parseInt(percentMatch[1]);\n    if ((title.includes('TRANSFER') || title.includes('LIVELO')) && program !== 'LIVELO') {\n        effectiveCpm = liveloReference / (1 + (bonus/100));\n        type = 'TRANSFERENCIA';\n    } else {\n        effectiveCpm = basePrice / (1 + (bonus/100));\n        type = 'COMPRA_BONUS';\n    }\n\n  } else if (discountMatch) {\n    let discount = parseInt(discountMatch[1]);\n    effectiveCpm = basePrice * (1 - (discount/100));\n    type = 'COMPRA_DESCONTO';\n\n  } else if (fixedBonusMatch) {\n    let rawNumber = fixedBonusMatch[1].replace('.', '');\n    bonus = parseInt(rawNumber); \n    if (fixedBonusMatch[0].includes('MIL') || fixedBonusMatch[0].includes('K')) {\n        if (bonus < 1000) bonus = bonus * 1000;\n    }\n    effectiveCpm = 0.00;\n    type = 'BONUS_FIXO_OU_CARTAO';\n  }\n\n  // Arredonda CPM\n  effectiveCpm = Math.round(effectiveCpm * 100) / 100;\n\n  // 3. GERAÇÃO DE ID INTELIGENTE (AQUI ESTÁ A CORREÇÃO DE REPETIÇÃO)\n  const today = new Date().toISOString().slice(0,10);\n  let id = \"\";\n\n  if (type === 'BONUS_FIXO_OU_CARTAO') {\n      // Para cartões, IGNORAMOS o título (que muda \"últimas horas\" vs \"corre\").\n      // O ID será apenas: LATAM_80000_2025-12-05\n      // Isso fará com que todas as repetições virem a MESMA linha no banco (Update).\n      id = `${program}_${bonus}_${today}_CARTAO`;\n  } else {\n      // Para compras e outros, usamos o slug do título para diferenciar ofertas\n      const cleanTitle = titleRaw.replace(/[^a-zA-Z0-9]/g, \"\").substring(0, 15);\n      id = `${program}_${effectiveCpm}_${today}_${cleanTitle}`;\n  }\n\n  return {\n    json: {\n      id: id,\n      program: program,\n      promo_type: type,\n      bonus_percent: bonus,\n      effective_cpm: effectiveCpm, \n      title: titleRaw,\n      url: url,\n      fonte: fonte\n    }\n  };\n})\n// Removemos itens marcados como ignore (caso use o filtro radical)\n.filter(item => !item.json.ignore);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5440,
+        1616
+      ],
+      "id": "3dc34fcf-dc2d-4263-8aa7-dbbf478fe5cf",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        5984,
+        1488
+      ],
+      "id": "a0771923-4789-4125-b219-0b04cd4cb418",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "promotions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        6240,
+        1600
+      ],
+      "id": "6308bc54-4549-434f-8344-c0109ee5a060",
+      "name": "Verifica Existência",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fe0f4a78-6500-4c69-8f7f-1f1460ec888a",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6480,
+        1600
+      ],
+      "id": "3ccf85ed-2482-4b1c-be8c-169a4fbf976c",
+      "name": "Existe?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "promotions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Verifica Existência').item.json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "id",
+              "fieldValue": "={{ $('If1').item.json.id }}"
+            },
+            {
+              "fieldId": "program",
+              "fieldValue": "={{ $('If1').item.json.program }}"
+            },
+            {
+              "fieldId": "promo_type",
+              "fieldValue": "={{ $('If1').item.json.promo_type }}"
+            },
+            {
+              "fieldId": "bonus_percent",
+              "fieldValue": "={{ $('If1').item.json.bonus_percent }}"
+            },
+            {
+              "fieldId": "effective_cpm",
+              "fieldValue": "={{ $('If1').item.json.effective_cpm }}"
+            },
+            {
+              "fieldId": "title",
+              "fieldValue": "={{ $('If1').item.json.title }}"
+            },
+            {
+              "fieldId": "url",
+              "fieldValue": "={{ $('If1').item.json.url }}"
+            },
+            {
+              "fieldId": "source",
+              "fieldValue": "={{ $('Code').item.json.fonte }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        7600,
+        1584
+      ],
+      "id": "a89c3532-0f97-42fd-8ddd-10492908bde2",
+      "name": "Atualiza A Promo",
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "promotions",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "id",
+              "fieldValue": "={{ $('If1').item.json.id }}"
+            },
+            {
+              "fieldId": "program",
+              "fieldValue": "={{ $('If1').item.json.program }}"
+            },
+            {
+              "fieldId": "promo_type",
+              "fieldValue": "={{ $('If1').item.json.promo_type }}"
+            },
+            {
+              "fieldId": "bonus_percent",
+              "fieldValue": "={{ $('If1').item.json.bonus_percent }}"
+            },
+            {
+              "fieldId": "effective_cpm",
+              "fieldValue": "={{ $('If1').item.json.effective_cpm }}"
+            },
+            {
+              "fieldId": "title",
+              "fieldValue": "={{ $('If1').item.json.title }}"
+            },
+            {
+              "fieldId": "url",
+              "fieldValue": "={{ $('If1').item.json.url }}"
+            },
+            {
+              "fieldId": "source",
+              "fieldValue": "={{ $('Code').item.json.fonte }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        6672,
+        1760
+      ],
+      "id": "76c5ca15-8d7c-4542-83e5-003cb8111332",
+      "name": "insere A Promo",
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "url"
+            },
+            {
+              "name": "title"
+            },
+            {
+              "name": "fonte"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        5232,
+        1584
+      ],
+      "id": "d87596f3-973f-4559-a260-0ffc61802170",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "resource": "messages-api",
+        "instanceName": "Sergio",
+        "remoteJid": "={{ $json.phone }}",
+        "messageText": "=🔔 *ALERTA DE MILHAS*\n\n🏢 *Programa:* {{ $('If1').item.json.program }}\n📋 *Tipo:* {{ $('If1').item.json.promo_type }}\n🎁 *Bônus:* {{ $('If1').item.json.bonus_percent }}%\n💰 *CPM Efetivo:* R$ {{ $('If1').item.json.effective_cpm }}\n\n📝 {{ $('If1').item.json.title }}\n\n🔗 {{ $('If1').item.json.url }}\n\n📰 Fonte: {{ $('If1').item.json.fonte }}",
+        "options_message": {}
+      },
+      "type": "n8n-nodes-evolution-api.evolutionApi",
+      "typeVersion": 1,
+      "position": [
+        7344,
+        1760
+      ],
+      "id": "5a3b22f3-4e90-4d23-a3c6-d4da6afa16b9",
+      "name": "Enviar texto",
+      "credentials": {
+        "evolutionApi": {
+          "id": "icZks5hZGLxWGYlQ",
+          "name": "Evolution account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "recipients"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        6880,
+        1760
+      ],
+      "id": "ab073e08-074f-4d60-ad67-e343ee8a79fe",
+      "name": "Get many rows",
+      "credentials": {
+        "supabaseApi": {
+          "id": "cOS6q14bFv3179qG",
+          "name": "PRS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f433aa4a-94ab-4f69-a98e-b8710def13dd",
+              "leftValue": "={{ $json.effective_cpm }}",
+              "rightValue": 20,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5648,
+        1616
+      ],
+      "id": "dc47dfac-0c72-46c9-b62e-07cb460e0903",
+      "name": "If1"
+    }
+  ],
+  "connections": {
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Verifica Existência",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifica Existência": {
+      "main": [
+        [
+          {
+            "node": "Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existe?": {
+      "main": [
+        [
+          {
+            "node": "Atualiza A Promo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "insere A Promo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualiza A Promo": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "insere A Promo": {
+      "main": [
+        [
+          {
+            "node": "Get many rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar texto": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many rows": {
+      "main": [
+        [
+          {
+            "node": "Enviar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bf44da0bdd276efec3d53e2b8f7cb33b60487945a612b6495fbda7a1e202b2f7"
+  }
+}
